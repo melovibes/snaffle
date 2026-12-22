@@ -1,0 +1,44 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Active fixture</title>
+<style> body { margin: 20px; font: 14px sans-serif; } img { display: block; width: 300px; height: 200px; margin: 12px 0; } </style></head>
+<body>
+<!-- A page that writes down everything it is told about being looked at, the
+     ways a site finds out: the two readings, the focus question, and every
+     kind of listener. window.__seen is what it heard.
+
+       events     each event as it arrived; "(own)" marks one the page sent
+                  to itself
+       hidden     how many of the readings, ten a second, said "not visible"
+       unfocused  how many said "not focused"
+       samples    how many readings were taken
+
+     The field is there because a field losing focus is not the page losing
+     it, and must still be heard. -->
+<p>What this page is told about being looked at.</p>
+<input id="field" type="text" value="a field">
+<img id="pic" src="/img/300x200/0099aa/kept.png" alt="">
+<script>
+  const seen = { events: [], hidden: 0, unfocused: 0, samples: 0 };
+  window.__seen = seen;
+  const note = (name) => (e) => { seen.events.push(name + (e && e.isTrusted === false ? '(own)' : '')); };
+
+  document.addEventListener('visibilitychange', note('visibilitychange'));
+  document.addEventListener('visibilitychange', note('visibilitychange-capture'), true);
+  document.onvisibilitychange = note('onvisibilitychange');
+  window.addEventListener('visibilitychange', note('visibilitychange-window'));
+  window.addEventListener('blur', note('blur'));
+  window.addEventListener('blur', note('blur-capture'), true);
+  window.onblur = note('onblur');
+  document.addEventListener('mouseleave', note('mouseleave'));
+  document.documentElement.addEventListener('mouseleave', note('mouseleave-html'));
+  document.getElementById('field').addEventListener('blur', note('field-blur'));
+
+  setInterval(() => {
+    seen.samples++;
+    if (document.hidden || document.visibilityState !== 'visible') seen.hidden++;
+    if (!document.hasFocus()) seen.unfocused++;
+  }, 100);
+
+  document.title = 'Active fixture ready';
+</script>
+</body></html>

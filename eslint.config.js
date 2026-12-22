@@ -31,7 +31,7 @@ module.exports = [
 
   // Pages and scripts that run in a page or an extension page.
   {
-    files: ['content.js', 'capture.js', 'gallery.js', 'options.js', 'popup.js', 'result.js'],
+    files: ['content.js', 'active.js', 'capture.js', 'gallery.js', 'options.js', 'popup.js', 'result.js'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'script',

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.7.0
+
+- **Keep a site active.** A site you put on the list is never told that you switched tab, covered or minimised the window, clicked into another program or moved the pointer off the page: it reads as visible and focused whenever it asks, and the events that say otherwise are stopped before it hears them. Video that pauses itself when you look away keeps playing. A switch in the toolbar popup adds the site you are on; the list itself is on the options page. Nothing is kept active until it is listed.
+- It applies to the listed sites only, through one small file Chrome loads ahead of the page's own scripts. That file has no access to the extension.
+- Snaffle's own messages on a site kept active still wait for you while its tab is in the background.
+- What it cannot do: change how Chrome itself slows a tab that is not in front, or hide anything from a site that checks from its server.
+- The names of the sites on the list are part of your settings, so with Chrome sync on they are stored with your Google account like the rest. The privacy policy says so.
+
 ## 1.6.0
 
 - **A stalled video download recovers by itself.** A connection that stays open and stops sending is noticed. The message says the download has stalled, the request is dropped and asked for again from the byte it had reached, and the tries are counted in the message. After five tries with nothing arriving it ends with a reason. This covers Instagram video and playlist streams alike.

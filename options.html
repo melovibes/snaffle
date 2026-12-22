@@ -170,6 +170,17 @@
     </section>
 
     <section class="card">
+      <h2>Sites kept active</h2>
+      <p class="lead">A site on this list is never told that you have switched to another tab, covered or minimised the window, clicked into another program, or moved the pointer off the page. Video that pauses itself when you look away keeps playing. The switch in Snaffle's toolbar popup adds the site you are on.</p>
+      <label class="field">
+        <span>Sites, one on each line</span>
+        <textarea id="keepActive" rows="4" spellcheck="false" placeholder="example.com" aria-describedby="keepHint keepLimits"></textarea>
+      </label>
+      <p class="hint" id="keepHint" aria-live="polite"></p>
+      <p class="tokens" id="keepLimits">Naming a site covers everything under it: <code>example.com</code> covers <code>video.example.com</code> too. A player a page borrows from another site needs that site on the list as well. A change applies to pages loaded after it. Chrome still slows a tab that is not in front; only what the page is told changes.</p>
+    </section>
+
+    <section class="card">
       <h2>Feedback</h2>
       <label class="row switch">
         <input type="checkbox" id="toast">

@@ -40,6 +40,24 @@
     </button>
   </section>
 
+  <section class="keep" id="keepSection" hidden>
+    <h2>This site</h2>
+    <label class="keepRow">
+      <span class="toggle">
+        <input type="checkbox" role="switch" id="keep" aria-describedby="keepWhat">
+        <span class="track"><span class="knob"></span></span>
+      </span>
+      <span class="keepText">
+        <strong>Keep <span id="keepHost">this site</span> active</strong>
+        <em id="keepWhat">It is not told when you switch tab or window.</em>
+      </span>
+    </label>
+    <p class="keepNote" id="keepNote" role="status" hidden>
+      <span id="keepSaid"></span>
+      <button type="button" id="keepReload" class="link">Reload the page</button>
+    </p>
+  </section>
+
   <section>
     <h2>Recently saved</h2>
     <ul id="recent" class="recent"></ul>

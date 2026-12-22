@@ -194,6 +194,21 @@ New checks: I09 (right video of several), I10 and I11 (a stall recovered, a stal
 
 Checked against the real site, signed out, read-only: the layout of a post's slides and buttons, that neighbours load ahead, and the length match. Not checked there: stepping through a long post of several videos, since signed out the site shows only the first slides. That path runs against a test copy built to the layout observed.
 
+## Keeping a site active (v1.7.0)
+
+Asked for by pointing at an extension that does only this. Built from the behaviour, not from that extension's code, which was not looked at.
+
+How it is done, and why that way:
+
+- **One file in the page's own world, registered with Chrome for the listed sites only.** The readings a page takes (`document.visibilityState`, `hidden`, `hasFocus()`) can only be changed from inside the page's world, and only reliably before the page's scripts run. `chrome.scripting.registerContentScripts` with `world: 'MAIN'` and `runAt: 'document_start'` does both, needs no new permission, and loads nothing anywhere else.
+- **Events are stopped at the window, in the capture phase.** That is ahead of every listener a page can attach, whichever way it attaches it. Only events from the browser are stopped; one a page sends itself is let through. A window losing focus is stopped, a field losing focus is not.
+- **Stopping an event stops it for Snaffle too.** The content script lives in a separate world but hears the same events, so on a listed site its own "the tab came back" listener went silent, and a saved-file message shown just before the tab was hidden would have run out its time unseen. The content script reads the true state (its world's readings are not changed), so while a message is up it now also looks twice a second.
+- **A bare number is not a site.** `new URL('http://42')` is the address 0.0.0.42. A number address counts only when written as one.
+
+Checked where a tab is really hidden (the native harness; the automation library reports background tabs as visible): N15 puts a listed site and an unlisted one in the background side by side. The listed one heard nothing and read as hidden 0 times; the unlisted one heard `blur` and `visibilitychange` on every kind of listener. N16 is the message that waits. K01 and K02 cover the list, the popup switch and what Chrome is told.
+
+Not checked: any real site. A minimised or covered window on a real desktop (the harness hides a tab by opening another, which is the same signal to the page, but it is not the same thing). The pointer-leave event, which the harness has no way to produce.
+
 ## Defects, ranked for Phase 1
 
 ### Broken outright

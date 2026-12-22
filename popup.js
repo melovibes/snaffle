@@ -97,6 +97,39 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
+  // The switch for the site this tab is showing. It is only offered on a web
+  // page: nothing else has a site to name.
+  const paintKeep = (k) => {
+    $('keepSection').hidden = !(k && k.ok);
+    if (!k || !k.ok) return;
+    $('keepHost').textContent = k.entry || k.host;
+    $('keep').checked = !!k.on;
+  };
+  if (tab) {
+    paintKeep(await ask({ type: 'keepState', tabId: tab.id }));
+    $('keep').addEventListener('change', async () => {
+      const on = $('keep').checked;
+      const k = await ask({ type: 'keepSet', tabId: tab.id, on });
+      if (!k || !k.ok) {
+        $('keep').checked = !on;   // it did not happen, so the switch must not say it did
+        say('Snaffle could not change that for this page.');
+        return;
+      }
+      paintKeep(k);
+      // The list was changed behind this page's copy of the settings; take
+      // it up, or the main switch would write the old list back.
+      Object.assign(cfg, S.effective((await chrome.storage.sync.get('cfg')).cfg));
+      $('keepSaid').textContent = on
+        ? 'On. It is certain to hold once the page has been loaded again.'
+        : 'Off. The page goes back to normal when it is next loaded.';
+      $('keepNote').hidden = false;
+    });
+    $('keepReload').addEventListener('click', () => {
+      chrome.tabs.reload(tab.id);
+      $('keepNote').hidden = true;
+    });
+  }
+
   // The service worker loads the feature into the tab and starts it.
   const run = async (name) => {
     if (!tab) return;

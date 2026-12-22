@@ -118,7 +118,21 @@ header .sub { margin: 0; color: var(--muted); }
   font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 .field select { font-family: inherit; }
-.field input:focus, .field select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.field textarea {
+  display: block;
+  width: 100%;
+  min-height: 84px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--ink);
+  font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  resize: vertical;
+}
+.field input:focus, .field select:focus, .field textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.field + .hint { display: block; margin: -8px 0 10px; }
+.field + .hint:empty { display: none; }
 
 .tokens { color: var(--muted); font-size: 12px; margin: 0 0 10px; }
 .tokens code, .preview code {

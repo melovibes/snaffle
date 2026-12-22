@@ -31,7 +31,8 @@ var SnaffleShared = (typeof SnaffleShared !== 'undefined' && SnaffleShared) || (
     saveAs: false,
     toast: true,
     outline: false,
-    contextMenu: true
+    contextMenu: true,
+    keepActive: []             // sites that are never told they have stopped being looked at
   };
 
   // Values that were once the default. Early versions wrote every default
@@ -62,6 +63,9 @@ var SnaffleShared = (typeof SnaffleShared !== 'undefined' && SnaffleShared) || (
       keys.delete('label');
       for (const k of keys) if (!same(a[k], b[k])) return false;
       return true;
+    }
+    if (Array.isArray(a) && Array.isArray(b)) {
+      return a.length === b.length && a.every((v, i) => same(v, b[i]));
     }
     return a === b;
   }
@@ -308,6 +312,57 @@ var SnaffleShared = (typeof SnaffleShared !== 'undefined' && SnaffleShared) || (
     return nameForMime(filename, real);
   }
 
+  /* ------------------------------------------------- sites kept active */
+
+  // A site as somebody would write it - an address, or just its name - as
+  // the bare host: lower case, no "www.", no port. '' when it is not one.
+  function cleanHost(text) {
+    const s = String(text == null ? '' : text).trim().replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').replace(/^\*\./, '');
+    if (!s || /\s/.test(s)) return '';
+    let host = '';
+    try { host = new URL('http://' + s).hostname; } catch (_) { return ''; }
+    host = host.toLowerCase().replace(/\.$/, '').replace(/^www\./, '');
+    // A bare number is read as a number address ("42" as 0.0.0.42). Nobody
+    // means that: a number address counts only when it was written as one.
+    if (/^\d+(\.\d+){3}$/.test(host) && !s.includes(host)) return '';
+    if (host.length > 253 || !/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/.test(host)) return '';
+    return host;
+  }
+
+  // All the settings are one stored item, and Chrome caps an item at 8 KB.
+  const KEEP_MAX = 100;
+
+  // The list as it is stored: clean hosts, each once, in the order given.
+  // Takes the stored list or the text of the settings box, one site a line.
+  function keepList(value) {
+    const lines = Array.isArray(value) ? value : String(value || '').split(/[\n,]+/);
+    const out = [];
+    for (const line of lines) {
+      const host = cleanHost(line);
+      if (host && !out.includes(host)) out.push(host);
+      if (out.length >= KEEP_MAX) break;
+    }
+    return out;
+  }
+
+  // The entry of the list that covers this host, or ''. Naming a site covers
+  // everything under it: "example.com" covers "video.example.com" too.
+  function hostKept(list, host) {
+    const h = cleanHost(host);
+    if (!h) return '';
+    for (const entry of keepList(list)) {
+      if (h === entry || h.endsWith('.' + entry)) return entry;
+    }
+    return '';
+  }
+
+  // The same list as Chrome wants it, to say which pages a script goes into.
+  // A name with no dot in it (localhost) and a bare number address have
+  // nothing under them.
+  function keepPatterns(list) {
+    return keepList(list).map((h) => (/^\d+(\.\d+){3}$/.test(h) || !h.includes('.') ? '*://' + h + '/*' : '*://*.' + h + '/*'));
+  }
+
   // The path a file really landed at, in the form it was asked for. When a
   // file of that name is already there, Chrome saves the new one beside it as
   // "name (1).ext", and the message should say so. `absolute` is where Chrome
@@ -338,7 +393,8 @@ var SnaffleShared = (typeof SnaffleShared !== 'undefined' && SnaffleShared) || (
     merge, overridesOf, effective, toStore,
     BUTTONS, keyLabel, mouseLabel, keyWarning, mouseWarning,
     sanitizeSegment, applyTemplate, buildPath,
-    MIME_EXT, cleanMime, notMedia, nameForMime, sniffType, nameForBytes, nameForKind, sizeText, landedName
+    MIME_EXT, cleanMime, notMedia, nameForMime, sniffType, nameForBytes, nameForKind, sizeText, landedName,
+    cleanHost, keepList, hostKept, keepPatterns
   };
 })();
 

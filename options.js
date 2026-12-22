@@ -145,6 +145,19 @@ function bindRecorder(t) {
   }
 }
 
+/* ---------------------------------------------------- sites kept active */
+
+// Lines of the box that are not a site are not saved. Say which, so a
+// mistyped one is not silently lost.
+const keepBad = () => $('keepActive').value.split(/[\n,]+/).map((l) => l.trim()).filter((l) => l && !S.cleanHost(l));
+
+function renderKeepHint() {
+  const bad = keepBad();
+  const el = $('keepHint');
+  el.textContent = bad.length ? 'Not a site address, so not saved: ' + bad.join(', ') : '';
+  el.className = 'hint' + (bad.length ? ' bad' : '');
+}
+
 /* --------------------------------------------------------------- wiring */
 
 // When a screenshot is opened first, the format is chosen there, so the
@@ -169,6 +182,8 @@ function render() {
   $('captureFormat').value = cfg.captureFormat || 'png';
   $('captureQuality').value = cfg.captureQuality || 92;
   $('galleryMinSize').value = cfg.galleryMinSize || 0;
+  $('keepActive').value = S.keepList(cfg.keepActive).join('\n');
+  renderKeepHint();
   paintCapture();
   renderPreview();
   renderHints();
@@ -183,6 +198,7 @@ function collect() {
   cfg.captureFormat = $('captureFormat').value;
   cfg.captureQuality = Math.min(100, Math.max(10, parseInt($('captureQuality').value, 10) || 92));
   cfg.galleryMinSize = Math.max(0, parseInt($('galleryMinSize').value, 10) || 0);
+  cfg.keepActive = S.keepList($('keepActive').value);
   return cfg;
 }
 
@@ -204,6 +220,25 @@ document.addEventListener('DOMContentLoaded', async () => {
   for (const id of ['captureQuality', 'galleryMinSize']) {
     $(id).addEventListener('input', () => persist(false));
   }
+
+  $('keepActive').addEventListener('input', () => { renderKeepHint(); persist(false); });
+  // Leaving the box tidies it to what was saved: addresses cut down to the
+  // site, repeats removed.
+  $('keepActive').addEventListener('change', () => {
+    $('keepActive').value = S.keepList($('keepActive').value).concat(keepBad()).join('\n');
+    renderKeepHint();
+    persist(true);
+  });
+  // The popup's switch changes the same list. Show it here if this page is
+  // open, unless the box is being typed in.
+  chrome.storage.onChanged.addListener((ch, area) => {
+    if (area !== 'sync' || !ch.cfg || document.activeElement === $('keepActive')) return;
+    const list = S.effective(ch.cfg.newValue).keepActive;
+    if (S.keepList(list).join() === S.keepList($('keepActive').value).join()) return;
+    cfg.keepActive = S.keepList(list);
+    $('keepActive').value = cfg.keepActive.join('\n');
+    renderKeepHint();
+  });
 
   $('openFolder').addEventListener('click', () => chrome.downloads.showDefaultFolder());
 

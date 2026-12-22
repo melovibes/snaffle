@@ -1493,6 +1493,89 @@ const base = (u) => {
       await pop.close();
       return { ok: /cannot run on this page/i.test(v.note) && v.capture && v.gallery, observed: 'note "' + v.note + '"; buttons disabled: ' + v.capture + ', ' + v.gallery };
     });
+
+    /* ---- sites kept active ----
+       Whether a page really is kept from knowing needs a tab that is really
+       hidden, which this browser does not give; that is checked on disk
+       (N15, N16 in native.js). Here: the list, and what Chrome is told. */
+
+    const registered = () => h.probe.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts())
+      .map((s) => ({ id: s.id, js: s.js, matches: s.matches, world: s.world, runAt: s.runAt, allFrames: s.allFrames })));
+
+    await check('ui', 'K01', null, 'The settings box takes sites however they are written, stores the bare sites, says which lines are not sites, and tells Chrome which pages to load into', async () => {
+      const settings = await h.context.newPage();
+      await settings.goto('chrome-extension://' + h.extId + '/options.html');
+      await sleep(400);
+      const none = await registered();
+      await settings.fill('#keepActive', 'https://www.Example.com/watch?v=1\nexample.com\nnot a site\nlocalhost:3000');
+      await sleep(250);
+      const said = await settings.evaluate(() => ({ text: document.getElementById('keepHint').textContent, cls: document.getElementById('keepHint').className }));
+      await settings.click('h1');   // leave the box
+      await sleep(700);
+      const box = await settings.inputValue('#keepActive');
+      const list = ((await h.getCfg()) || {}).keepActive;
+      const reg = await registered();
+      await h.setCfg({ keepActive: [] });
+      await sleep(400);
+      const after = await registered();
+      const left = Object.keys((await h.getCfg()) || {});
+      await settings.close();
+      const r = reg[0] || {};
+      const ok = none.length === 0 && /not a site/.test(said.text) && /bad/.test(said.cls) &&
+        JSON.stringify(list) === '["example.com","localhost"]' && box === 'example.com\nlocalhost\nnot a site' &&
+        reg.length === 1 && JSON.stringify(r.js) === '["active.js"]' && JSON.stringify(r.matches) === '["*://*.example.com/*","*://localhost/*"]' &&
+        r.world === 'MAIN' && r.runAt === 'document_start' && r.allFrames === true &&
+        after.length === 0 && left.length === 0;
+      return { ok, observed: 'nothing registered to begin with: ' + (none.length === 0) + '; hint "' + said.text + '"; stored ' + JSON.stringify(list) + '; box tidied to ' + JSON.stringify(box) +
+        '; Chrome told ' + JSON.stringify(r.matches) + ' in the ' + r.world + ' world at ' + r.runAt + '; list emptied: ' + after.length + ' registered, ' + left.length + ' keys stored' };
+    });
+
+    await check('ui', 'K02', null, 'The popup\'s switch is offered on a web page and not on a browser page; it adds the site and takes it off; and Snaffle switched off keeps nothing active', async () => {
+      const page = await h.newPage(A.origin + '/pages/active.html');
+      await page.waitForFunction(() => /ready/.test(document.title), null, { timeout: 8000 });
+      const tabId = await h.probe.evaluate(async () => {
+        const t = (await chrome.tabs.query({})).find((x) => /active\.html/.test(x.url || ''));
+        return t ? t.id : null;
+      });
+      const bare = await h.context.newPage();
+      await bare.goto('chrome-extension://' + h.extId + '/popup.html');
+      await sleep(800);
+      const hiddenThere = await bare.evaluate(() => document.getElementById('keepSection').hidden);
+      await bare.close();
+
+      const pop = await h.context.newPage();
+      await pop.goto('chrome-extension://' + h.extId + '/popup.html?tab=' + tabId);
+      await sleep(800);
+      const offered = await pop.evaluate(() => ({ hidden: document.getElementById('keepSection').hidden, host: document.getElementById('keepHost').textContent, on: document.getElementById('keep').checked }));
+      await pop.click('.keepRow');
+      await sleep(700);
+      const on = { list: ((await h.getCfg()) || {}).keepActive, reg: (await registered()).map((s) => s.matches.join()) };
+      // The page as it stands, without a reload: what it reads has changed.
+      const now = await page.evaluate(() => ({ focus: document.hasFocus(), state: document.visibilityState, own: Object.getOwnPropertyDescriptor(Document.prototype, 'hidden').get.toString().includes('native code') }));
+
+      // The main switch, pressed in this same popup, must not lose the list.
+      await pop.click('.head .toggle');
+      await sleep(600);
+      const offCfg = (await h.getCfg()) || {};
+      const offReg = await registered();
+      await pop.click('.head .toggle');
+      await sleep(600);
+      const backReg = (await registered()).map((s) => s.matches.join());
+
+      await pop.click('.keepRow');
+      await sleep(700);
+      const off = { list: ((await h.getCfg()) || {}).keepActive, reg: await registered(), note: await pop.evaluate(() => document.getElementById('keepSaid').textContent) };
+      await pop.close(); await page.close();
+      const ok = hiddenThere && !offered.hidden && offered.host === '127.0.0.1' && !offered.on &&
+        JSON.stringify(on.list) === '["127.0.0.1"]' && on.reg.join() === '*://127.0.0.1/*' &&
+        now.focus === true && now.state === 'visible' && now.own === false &&
+        offCfg.enabled === false && JSON.stringify(offCfg.keepActive) === '["127.0.0.1"]' && offReg.length === 0 &&
+        backReg.join() === '*://127.0.0.1/*' &&
+        off.list === undefined && off.reg.length === 0 && /^Off\./.test(off.note);
+      return { ok, observed: 'on a browser page the switch is ' + (hiddenThere ? 'not shown' : 'shown') + '; on a web page it names "' + offered.host + '"; switched on: stored ' + JSON.stringify(on.list) + ', Chrome told ' + on.reg.join() +
+        ', the open page now reads focused ' + now.focus + '; Snaffle switched off: list kept ' + JSON.stringify(offCfg.keepActive) + ', ' + offReg.length + ' registered; back on: ' + (backReg.join() || 'none') +
+        '; switched off for the site: stored ' + JSON.stringify(off.list) + ', ' + off.reg.length + ' registered, note "' + off.note + '"' };
+    });
   }
 
   /* ============================================================ lifecycle */

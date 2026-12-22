@@ -609,12 +609,28 @@
     clearTimeout(t.timer);
     t.timer = 0;
     if (t.life && inFront()) t.timer = setTimeout(() => dismissToast(id), t.life);
+    if (t.life) watchFront();
   }
 
-  document.addEventListener('visibilitychange', () => {
+  let wasFront = inFront();
+  const frontChanged = () => {
     if (dead) return;
+    wasFront = inFront();
     for (const id of Array.from(toasts.keys())) armToast(id);
-  });
+  };
+  document.addEventListener('visibilitychange', frontChanged);
+
+  // On a site Snaffle is keeping active, the event above is stopped before
+  // any listener hears it, this one included. What this script reads is
+  // still the truth, so while a message is up it also looks for itself.
+  let frontWatch = 0;
+  function watchFront() {
+    if (frontWatch) return;
+    frontWatch = setInterval(() => {
+      if (dead || !Array.from(toasts.values()).some((t) => t.life)) { clearInterval(frontWatch); frontWatch = 0; return; }
+      if (inFront() !== wasFront) frontChanged();
+    }, 500);
+  }
 
   // The outcome of a background job is said once. If this page is reloaded
   // or left while that message is still up, it is handed back to the

@@ -181,6 +181,26 @@ Messages appear in the bottom-right corner of the page, and more than one can be
 
 The **Confirm each saved file** setting turns off the first kind only. Problems and downloads in progress are always shown, because silence after a failed grab would look like success.
 
+## Keeping a site active
+
+Some sites watch whether you are looking at them. A video pauses when you switch tab, a page stops updating when another window covers it, a pop-up appears when the pointer heads for the tab bar. A site you put on Snaffle's list is never told any of that:
+
+- it reads as visible and focused whenever it asks;
+- it does not hear that another tab was chosen, or that the window was covered or minimised;
+- it does not hear that you clicked into another window or program;
+- it does not hear the pointer leave the page.
+
+To add the site you are on, open the toolbar popup and turn on **Keep *site* active**. The same list is on the options page, one site a line. Naming a site covers everything under it: `example.com` covers `video.example.com` too. Nothing is kept active until you list it, and switching Snaffle off switches this off with it.
+
+What it does not do:
+
+- **It does not change what Chrome does to a tab that is not in front.** Timers there still run slower and animation stops. Only what the page is told changes. Sound and video that the page leaves alone keep playing, as they always did.
+- **A change is certain from the next load of the page.** The popup offers to reload it. Turning it on also starts it in the page as it stands, which is usually enough; turning it off needs the reload.
+- **A player borrowed from another site is that other site.** If a page shows a video in a frame from somewhere else, put that address on the list too.
+- **It does not make anything allowed.** Where a site's rules require you to stay on the page, an online exam for instance, those rules still apply to you.
+
+How it works: Chrome is given the list and loads one small file (`active.js`) into those sites only, ahead of the page's own scripts. That file has no access to the extension and sends nothing anywhere. Snaffle's own messages on such a site still wait for you while the tab is in the background, because Snaffle reads the true state from outside the page.
+
 ## Settings and the popup
 
 ![The options page, with a warning under a recorded shortcut](docs/img/options.png)
@@ -189,7 +209,7 @@ Every change on the options page is saved as it is made; the pill in the corner 
 
 A shortcut is checked as it is recorded. Snaffle says when Chrome already uses the combination (and that it will take it over on web pages), when Chrome keeps it for itself so it could never fire, when two triggers have been given the same keys, and when a mouse binding would hijack ordinary clicks.
 
-The toolbar popup has the on/off switch, the current triggers, buttons for the screenshot and the media list, the last few files saved (click one to show it in its folder), and a link to the Downloads folder. On a page Snaffle cannot work on it says so instead of offering buttons that do nothing.
+The toolbar popup has the on/off switch, the current triggers, buttons for the screenshot and the media list, the switch that keeps the site you are on active, the last few files saved (click one to show it in its folder), and a link to the Downloads folder. On a page Snaffle cannot work on it says so instead of offering buttons that do nothing.
 
 ## File naming
 
@@ -233,6 +253,7 @@ Nothing in this chain ever returns fetched bytes to a web page. The worker page 
 | `manifest.json` | MV3 manifest |
 | `shared.js` | defaults, config handling, labels, file naming, content-type rules; used by every other part |
 | `content.js` | in every frame: hover tracking, media resolution, triggers, toast and outline |
+| `active.js` | loaded only into sites on the keep-active list, in the page's own world: answers "visible" and "focused", and stops the events that say otherwise |
 | `background.js` | service worker: decides what is downloaded and where, tracks stream playlists, loads features into tabs |
 | `offscreen.html/.js` | hidden worker page: rebuilds streamed video, holds large files as blobs |
 | `hls.js` | playlist reading for the fallback segment-joiner |
@@ -243,7 +264,7 @@ Nothing in this chain ever returns fetched bytes to a web page. The worker page 
 | `pdf.js` | a minimal PDF writer: one JPEG per page |
 | `gallery.js` | page media list; loaded into a tab only when asked for |
 | `options.html/.css/.js` | settings with key and mouse recorders |
-| `popup.html/.css/.js` | on/off switch, trigger summary, capture and list buttons |
+| `popup.html/.css/.js` | on/off switch, trigger summary, capture and list buttons, the keep-active switch for the site in front |
 | `test/snaffle.test.js` | offline checks of the pure logic: `npm test` |
 | `test/browser/` | the real extension in headless Chromium against local fixtures: `npm run test:browser` |
 | `docs/phase0-findings.md` | what the first browser run found, and what is still open |
@@ -272,9 +293,9 @@ pwsh -File tools/make-icons.ps1
 ```
 npm install
 npm run lint          # ESLint over every file
-npm test              # 183 offline checks, a second or two
-npm run test:browser  # 100 checks in headless Chromium, about twelve minutes; needs ffprobe on the PATH
-npm run test:native   # 14 checks of the names, types and folders of saved files, about two minutes
+npm test              # 195 offline checks, a second or two
+npm run test:browser  # 102 checks in headless Chromium, about twelve minutes; needs ffprobe on the PATH
+npm run test:native   # 16 checks that need an unmodified Chromium: saved files' names, types and folders, and tabs that are really hidden; about two minutes
 npm run package       # build snaffle-<version>.zip, the files that ship and nothing else
 npm run shots         # retake the screenshots in docs/img
 npm run demo          # re-record docs/img/demo.gif; needs ffmpeg on the PATH
@@ -288,7 +309,7 @@ All three of lint, the offline checks and the browser checks run on GitHub for e
 
 **Browser checks** load the shipped files into headless Chromium and drive them with real pointer and keyboard input against fixture pages served from two local origins. Each result is checked three ways: the toast, Chrome's own download record, and the fixture server's request log. Saved bytes are read back: a rebuilt video is run through `ffprobe` for its tracks, frame count and length, and a screenshot is decoded and sampled. The streams are real ones made with ffmpeg, including split-audio, multi-rendition, MPEG-TS and Referer-guarded variants. The options page, the popup and the media list are driven the way a user would, keyboard included.
 
-**Native-download checks** exist because the browser checks cannot see one thing: the automation library takes over downloads, saving files under ids and skipping the hook Chrome uses to name them. So `test/browser/native.js` starts the same Chromium by hand, drives it over the DevTools protocol with nothing touching downloads, and looks at what actually lands in a temporary download folder: the file's name, its folder, and whether the message told the truth about both.
+**Native-download checks** exist because the browser checks cannot see one thing: the automation library takes over downloads, saving files under ids and skipping the hook Chrome uses to name them. So `test/browser/native.js` starts the same Chromium by hand, drives it over the DevTools protocol with nothing touching downloads, and looks at what actually lands in a temporary download folder: the file's name, its folder, and whether the message told the truth about both. The same harness is the only place a tab is really hidden when another is opened (under the automation library a background tab reports itself visible), so the checks of keeping a site active run there too: a listed site and an unlisted one are left in the background side by side, and each page's own record of what it was told is read back.
 
 A defect that is understood but not yet fixed goes in `KNOWN_FAILING` at the top of `test/browser/run.js` with a note. The run fails on anything outside that list, and also when a listed check starts passing, so the list cannot go stale. It is empty at the moment.
 
@@ -323,14 +344,16 @@ When it recognizes your trigger, Snaffle hides `pointerdown` from the page and c
 
 **"Snaffle was updated. Reload this page to use it here."** The copy of Snaffle in that tab lost contact with the extension and was not replaced. Reloading the page fixes it.
 
+**A site on the keep-active list still pauses or still notices.** Reload the page first: a page that was already open may have been listening before Snaffle was. If the video sits in a frame from another site, add that site. If the page slows down rather than pauses, that is Chrome holding back a tab that is not in front, which no extension can change. Some sites also check from their server, by noticing that the page has stopped asking for things; nothing in the page can hide that.
+
 **A saved video is marked "saved as joined segments".** The stream could not be read by the converter, so its pieces were joined as they are. It will play in VLC and browsers; a strict player may show the wrong length. `ffmpeg -i in.mp4 -c copy out.mp4` rewrites it properly.
 
 ## Notes and limits
 
 - Chrome does not run extensions on `chrome://` pages, the Web Store, or other extensions' pages — nothing will happen there.
 - DRM-protected video cannot be saved.
-- Permissions, and why each is there: `<all_urls>` because media can be on any site and screenshots need it; `webRequest` to see the video playlist URLs a page requests; `scripting` to load Snaffle into tabs that were open before it was installed, and to load the screenshot and media-list code on demand; `offscreen` for the hidden worker page; `declarativeNetRequestWithHostAccess` to add a `Referer` to the extension's own video requests. Chrome describes that permission as reading your browsing history. Nothing is read off-page and nothing is sent anywhere — recorded playlist URLs live in `chrome.storage.session`, which is memory-only, cleared when Chrome closes, and pruned after two hours. Downloads go straight to your disk.
-- Settings live in `chrome.storage.sync`, so they follow your Chrome profile across machines.
+- Permissions, and why each is there: `<all_urls>` because media can be on any site and screenshots need it; `webRequest` to see the video playlist URLs a page requests; `scripting` to load Snaffle into tabs that were open before it was installed, to load the screenshot and media-list code on demand, and to load the keep-active file into the sites you list; `offscreen` for the hidden worker page; `declarativeNetRequestWithHostAccess` to add a `Referer` to the extension's own video requests. Chrome describes that permission as reading your browsing history. Nothing is read off-page and nothing is sent anywhere — recorded playlist URLs live in `chrome.storage.session`, which is memory-only, cleared when Chrome closes, and pruned after two hours. Downloads go straight to your disk.
+- Settings live in `chrome.storage.sync`, so they follow your Chrome profile across machines. That includes the names of the sites you have asked to keep active.
 - What Snaffle handles and where it stays is set out in the [privacy policy](PRIVACY.md). In short: no server, nothing collected, nothing sent anywhere.
 - Rebuilding a streamed video holds the finished file in memory before saving it, so a very long video needs that much free memory.
 

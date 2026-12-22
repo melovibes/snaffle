@@ -110,6 +110,13 @@ body.off .keys, body.off .acts { opacity: 0.45; }
 .acts button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .acts button:disabled { opacity: 0.45; cursor: default; }
 
+.keepRow { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+.keepRow .toggle { flex: none; margin-top: 1px; }
+.keepText strong { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.keepText em { display: block; font-style: normal; color: var(--muted); font-size: 12px; }
+.keepNote { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
+body.off .keep { opacity: 0.45; }
+
 .recent { list-style: none; margin: 0; padding: 0; }
 .recent .empty { color: var(--muted); font-size: 12px; }
 .recent .file {

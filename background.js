@@ -763,6 +763,69 @@ async function runFeature(name, tabId) {
   return { ok: true };
 }
 
+/* ------------------------------------------------- keeping sites active */
+
+// The sites on the user's list get one more script, in the page's own world
+// and ahead of the page's scripts (active.js). Chrome holds the registration
+// and keeps it across restarts; this brings it into line with the settings.
+const KEEP_ID = 'keep-active';
+
+async function applyKeepActive() {
+  const cfg = await getCfg();
+  const matches = cfg.enabled ? S.keepPatterns(cfg.keepActive) : [];
+  const have = await chrome.scripting.getRegisteredContentScripts({ ids: [KEEP_ID] });
+  if (!matches.length) {
+    if (have.length) await chrome.scripting.unregisterContentScripts({ ids: [KEEP_ID] });
+    return;
+  }
+  const script = {
+    id: KEEP_ID, js: ['active.js'], matches,
+    runAt: 'document_start', world: 'MAIN', allFrames: true, matchOriginAsFallback: true
+  };
+  if (have.length) await chrome.scripting.updateContentScripts([script]);
+  else await chrome.scripting.registerContentScripts([script]);
+}
+
+// One change at a time, in the order they were asked for.
+let keepChain = Promise.resolve();
+function syncKeepActive() {
+  keepChain = keepChain.then(applyKeepActive).catch((e) => console.warn('Snaffle: could not set which sites are kept active', e));
+  return keepChain;
+}
+
+// The site a tab is showing, and whether it is on the list.
+async function keepState(tabId) {
+  let url = '';
+  try { url = (await chrome.tabs.get(tabId)).url || ''; } catch (_) {}
+  const host = /^https?:/i.test(url) ? S.cleanHost(url) : '';
+  if (!host) return { ok: false };
+  const cfg = await getCfg();
+  const entry = S.hostKept(cfg.keepActive, host);
+  return { ok: true, host, on: !!entry, entry, enabled: !!cfg.enabled };
+}
+
+// The popup's switch: put the tab's site on the list, or take off whichever
+// entry covers it. Turning it on also starts it in the page as it stands;
+// a page already running may have listeners that hear before ours does, so
+// it is only certain from the next load.
+async function keepSet(tabId, on) {
+  const was = await keepState(tabId);
+  if (!was.ok) return was;
+  const cfg = await getCfg();
+  const list = S.keepList(cfg.keepActive);
+  const next = on
+    ? (was.on ? list : list.concat(was.host))
+    : list.filter((h) => h !== was.entry);
+  await chrome.storage.sync.set({ cfg: S.toStore(Object.assign({}, cfg, { keepActive: next })) });
+  await syncKeepActive();
+  if (on && cfg.enabled) {
+    try {
+      await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, files: ['active.js'], world: 'MAIN', injectImmediately: true });
+    } catch (_) {}
+  }
+  return keepState(tabId);
+}
+
 /* -------------------------------------------------------------- messages */
 
 const fromWorkerPage = (sender) => !sender.tab && sender.id === chrome.runtime.id;
@@ -817,6 +880,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       // also loads it into a tab that was open before it was installed.
       if (tabId == null) { sendResponse({ ok: false }); return false; }
       injectCore(tabId).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
+      return true;
+    case 'keepState':
+    case 'keepSet':
+      // Only the extension's own pages may read or change the list.
+      if (!fromOwnPage(sender) || tabId == null) { sendResponse({ ok: false }); return false; }
+      (msg.type === 'keepSet' ? keepSet(tabId, !!msg.on) : keepState(tabId))
+        .then(sendResponse, () => sendResponse({ ok: false }));
       return true;
     case 'buildName':
       buildFilename(msg.tokens).then((f) => sendResponse({ ok: true, filename: f.split('/').pop(), path: f }));
@@ -929,12 +999,13 @@ chrome.runtime.onInstalled.addListener(async () => {
   const s = await chrome.storage.sync.get('cfg');
   if (s.cfg && s.cfg.v !== S.CFG_VERSION) await chrome.storage.sync.set({ cfg: S.toStore(s.cfg) });
   buildMenus();
+  syncKeepActive();
   // Tabs that were already open have no content script, or a dead one.
   injectEverywhere();
 });
 
-chrome.runtime.onStartup.addListener(buildMenus);
+chrome.runtime.onStartup.addListener(() => { buildMenus(); syncKeepActive(); });
 
 chrome.storage.onChanged.addListener((ch, area) => {
-  if (area === 'sync' && ch.cfg) buildMenus();
+  if (area === 'sync' && ch.cfg) { buildMenus(); syncKeepActive(); }
 });

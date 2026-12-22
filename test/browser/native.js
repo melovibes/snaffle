@@ -444,6 +444,112 @@ async function check(id, expect, fn) {
         observed: 'the tab was ' + state + ' when the video finished; 17s later, still in the background: "' + (kept || '(gone)') + '"; brought to the front: "' + (shown || '(gone)') + '"; 17s after that: ' + (later ? '"' + later + '"' : 'gone, as it should be') };
     });
 
+    /* ---- a site kept active ---- */
+
+    // Both servers answer to 127.0.0.1, which is the site put on the list;
+    // the same page asked for as "localhost" is a site that is not on it.
+    const KEPT = A.origin + '/pages/active.html';
+    const PLAIN = A.origin.replace('127.0.0.1', 'localhost') + '/pages/active.html';
+    const heard = (page) => page.eval('JSON.parse(JSON.stringify(window.__seen))');
+    const fresh = (page) => page.eval('(() => { window.__seen.events.length = 0; window.__seen.hidden = 0; window.__seen.unfocused = 0; window.__seen.samples = 0; })()');
+    // The popup, opened over a tab the way the toolbar button opens it.
+    const popupFor = async (page) => {
+      const pop = await b.open('chrome-extension://' + b.extId + '/popup.html');
+      const tabId = await pop.eval('(async () => { const t = (await chrome.tabs.query({})).find((x) => x.url === ' + JSON.stringify(await page.eval('location.href')) + '); return t ? t.id : null; })()');
+      await pop.send('Page.navigate', { url: 'chrome-extension://' + b.extId + '/popup.html?tab=' + tabId });
+      await pop.until('location.search.includes("tab=") && document.readyState === "complete" && !document.getElementById("keepSection").hidden');
+      return pop;
+    };
+    // Leave both pages in the background for a while, then come back to each.
+    const lookAway = async (pages) => {
+      for (const p of pages) await fresh(p);
+      const other = await b.open(A.origin + '/article.html');
+      await sleep(2500);
+      await other.close();
+      for (const p of pages) { await p.send('Page.bringToFront'); await sleep(700); }
+    };
+
+    await check('N15', 'A site switched on in the popup is never told it has stopped being looked at, a site that is not on the list still is, and switching it off puts it back', async () => {
+      const kept = await b.open(KEPT);
+      const plain = await b.open(PLAIN);
+      await kept.until('/ready/.test(document.title)');
+      await plain.until('/ready/.test(document.title)');
+
+      // Before: both are told.
+      await lookAway([kept, plain]);
+      const before = await heard(kept);
+
+      let pop = await popupFor(kept);
+      const offered = await pop.eval('document.getElementById("keepHost").textContent + "|" + document.getElementById("keep").checked');
+      await pop.eval('document.getElementById("keep").click()');
+      await pop.until('!document.getElementById("keepNote").hidden');
+      const note = await pop.eval('document.getElementById("keepSaid").textContent');
+      await pop.eval('document.getElementById("keepReload").click()');
+      await sleep(300);
+      await pop.close();
+      await kept.until('/ready/.test(document.title) && window.__seen.samples > 2');
+
+      await lookAway([kept, plain]);
+      const on = await heard(kept);
+      const control = await heard(plain);
+      // A field losing focus is not the page losing it.
+      await kept.send('Page.bringToFront');
+      await sleep(500);
+      await kept.eval('(() => { const f = document.getElementById("field"); f.focus(); f.blur(); })()');
+      // And an event the page sends itself is the page's own business.
+      await kept.eval('document.dispatchEvent(new Event("visibilitychange"))');
+      const own = (await heard(kept)).events;
+
+      pop = await popupFor(kept);
+      const shown = await pop.eval('document.getElementById("keep").checked');
+      await pop.eval('document.getElementById("keep").click()');
+      await pop.until('!document.getElementById("keepNote").hidden');
+      await pop.eval('document.getElementById("keepReload").click()');
+      await sleep(300);
+      await pop.close();
+      await kept.until('/ready/.test(document.title) && window.__seen.samples > 2');
+      await lookAway([kept, plain]);
+      const off = await heard(kept);
+      await kept.close(); await plain.close();
+
+      const told = (s) => s.events.some((e) => /^visibilitychange/.test(e)) && s.hidden > 0;
+      const ok = told(before) && offered === '127.0.0.1|false' && /^On\./.test(note) &&
+        on.events.length === 0 && on.hidden === 0 && on.unfocused === 0 && on.samples > 0 &&
+        told(control) &&
+        own.includes('field-blur') && own.includes('visibilitychange(own)') && !own.includes('visibilitychange') &&
+        shown === true && told(off);
+      return { ok, observed: 'before: told ' + told(before) + '; the popup offered "' + offered.split('|')[0] + '" and said "' + note + '"; switched on and left in the background: heard ' +
+        (on.events.length ? on.events.join(', ') : 'nothing') + ', read as hidden ' + on.hidden + ' and unfocused ' + on.unfocused + ' times in ' + on.samples +
+        '; the site not on the list, same moment: heard ' + ([...new Set(control.events)].join(', ') || 'nothing') + ', read as hidden ' + control.hidden + ' times; a field losing focus and the page\'s own event still heard: ' +
+        (own.includes('field-blur') && own.includes('visibilitychange(own)')) + '; switched off again: told ' + told(off) };
+    });
+
+    await check('N16', 'On a site kept active, Snaffle\'s own message still waits while the tab is in the background, and still goes once it has been seen', async () => {
+      await setCfg({ keepActive: ['127.0.0.1'] });
+      const page = await b.open(KEPT);
+      await page.until('/ready/.test(document.title)');
+      await sleep(500);
+      await page.hover('#pic');
+      await page.press('KeyS', 's', 83, 1);
+      const toast = await settled(page);
+      const files = await arrived();
+      const other = await b.open(A.origin + '/article.html');
+      const reads = await page.eval('document.visibilityState');
+      // Longer than this message stays up while it is being looked at.
+      await sleep(9000);
+      const kept = await page.toast();
+      await other.close();
+      await page.send('Page.bringToFront');
+      await sleep(1500);
+      const back = await page.toast();
+      await sleep(8500);
+      const later = await page.toast();
+      await page.close();
+      await setCfg({ keepActive: [] });
+      return { ok: files.length === 1 && /^Saved /.test(toast) && reads === 'visible' && /^Saved /.test(kept) && /^Saved /.test(back) && later === '',
+        observed: 'saved: "' + toast + '"; with the tab in the background the page read itself as ' + reads + '; 9s later: "' + (kept || '(gone)') + '"; brought to the front: "' + (back || '(gone)') + '"; 8.5s after that: ' + (later ? '"' + later + '"' : 'gone, as it should be') };
+    });
+
     await check('N08', 'Nothing was left loose in Downloads under a made-up name', async () => {
       const loose = filesIn(dlDir).filter((f) => !f.startsWith('Snaffle/'));
       return { ok: loose.length === 0, observed: loose.length ? 'outside the Snaffle folder: ' + loose.join(', ') : 'every file is inside the Snaffle folder (' + filesIn(dlDir).length + ' files)' };

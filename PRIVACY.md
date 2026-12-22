@@ -1,6 +1,6 @@
 # Privacy Policy for Snaffle
 
-Last updated: 17 November 2026
+Last updated: 22 December 2026
 
 Snaffle is a Chrome extension that saves images, video and page screenshots from the web page you are viewing. This policy says what it handles, where that stays, and what it never does.
 
@@ -12,7 +12,7 @@ Snaffle has no server. It does not collect, sell or share any information about 
 
 **The media you choose to save.** When you press your trigger, use the right-click menu, download from the media list or take a screenshot, Snaffle reads the image, video or page in front of you and saves it to your Downloads folder. To fetch a file it contacts the website that hosts that file, the same site your browser was already loading it from. The file goes to your disk and nowhere else.
 
-**Your settings.** Your triggers, your folder and file-name patterns and your other options are kept in Chrome's synced extension storage. If you have Chrome sync turned on, Google stores them with your Google account so that they follow you to your other computers, under Google's own privacy policy. They contain no browsing information. If Chrome sync is off, they stay on this computer.
+**Your settings.** Your triggers, your folder and file-name patterns and your other options are kept in Chrome's synced extension storage. If you have Chrome sync turned on, Google stores them with your Google account so that they follow you to your other computers, under Google's own privacy policy. If Chrome sync is off, they stay on this computer. They contain no record of your browsing, with one thing to know: if you use "Keep a site active", the names of the sites you chose (for example `example.com`) are part of your settings, and are stored and synced with them. The list holds only the sites you put on it, and removing a site from the list removes it from storage.
 
 **A counter.** A running number, used for the `{index}` part of a file name if you use it, is kept on this computer.
 
@@ -32,7 +32,7 @@ The "Recently saved" list in the toolbar popup is read from Chrome's own downloa
 
 ## Permissions
 
-Snaffle asks for access to all websites because the pictures and video you may want to save can be on any site, and are often served from a different address than the page showing them. That access is used only to find, fetch and save what you ask for, and to capture a page when you ask for a screenshot.
+Snaffle asks for access to all websites because the pictures and video you may want to save can be on any site, and are often served from a different address than the page showing them. That access is used only to find, fetch and save what you ask for, to capture a page when you ask for a screenshot, and, on the sites you list under "Keep a site active" and no others, to load one small file that keeps the page from being told you have looked away. That file reads nothing from the page and sends nothing anywhere.
 
 ## Deleting your data
 

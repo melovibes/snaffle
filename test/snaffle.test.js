@@ -365,6 +365,31 @@ eq('a real choice inside an old config survives',
 eq('a partly-set binding is completed from the defaults', S.effective({ mouse: { button: 2 } }).mouse,
   { enabled: true, button: 2, ctrl: false, alt: true, shift: false, meta: false });
 eq('unknown keys are dropped', S.toStore({ nonsense: 1 }), { v: S.CFG_VERSION });
+
+/* ---- sites kept active ---- */
+
+eq('an empty list of sites is a default, and is not stored', S.toStore(Object.assign(S.effective(null), { keepActive: [] })), { v: S.CFG_VERSION });
+eq('a list of sites is stored and read back',
+  S.effective(S.toStore(Object.assign(S.effective(null), { keepActive: ['example.com'] }))).keepActive, ['example.com']);
+eq('a site is the bare host however it is written',
+  ['example.com', 'https://www.Example.com/watch?v=1', 'http://example.com:8080/', '*.example.com', ' example.com. ', 'www.example.com'].map(S.cleanHost),
+  ['example.com', 'example.com', 'example.com', 'example.com', 'example.com', 'example.com']);
+eq('a name in another alphabet is kept in the form Chrome uses', S.cleanHost('https://m\u00fcnchen.de/'), 'xn--mnchen-3ya.de');
+eq('what is not a site is refused',
+  ['', '   ', 'two words', 'https://', 'exa_mple.com', '-bad.com', '[::1]', '*', 'a..b'].map(S.cleanHost),
+  ['', '', '', '', '', '', '', '', '']);
+eq('localhost and number addresses are sites', ['localhost:3000', '192.168.1.20'].map(S.cleanHost), ['localhost', '192.168.1.20']);
+eq('the list is cleaned, with each site once and what is not a site left out',
+  S.keepList('example.com\nhttps://www.example.com/a\n\nnot a site\nvideo.test, other.test'), ['example.com', 'video.test', 'other.test']);
+eq('a stored list is cleaned the same way', S.keepList(['Example.com', 'example.com', 42, null]), ['example.com']);
+eq('a site covers itself and everything under it, and nothing else',
+  ['example.com', 'www.example.com', 'video.cdn.example.com', 'notexample.com', 'example.com.evil.test', 'example.org']
+    .map((h) => S.hostKept(['example.com'], h)),
+  ['example.com', 'example.com', 'example.com', '', '', '']);
+eq('naming a part of a site does not cover the rest of it', S.hostKept(['video.example.com'], 'example.com'), '');
+eq('Chrome is told the site and everything under it',
+  S.keepPatterns(['example.com', 'localhost', '192.168.1.20']), ['*://*.example.com/*', '*://localhost/*', '*://192.168.1.20/*']);
+eq('an empty list names no pages', S.keepPatterns([]), []);
 eq('labels', [S.keyLabel(S.DEFAULTS.captureKey), S.mouseLabel(S.DEFAULTS.mouse), S.keyLabel(S.DEFAULTS.key, true)],
   ['Alt + Shift + S', 'Alt + Middle click', 'Option + S']);
 eq('path building', S.buildPath({ name: 'pic', ext: 'jpg', host: 'example.com' }, { folder: 'Snaffle/{host}', template: '{name}.{ext}' }, 7),
