@@ -229,6 +229,8 @@ Checks: H01 to H10 in the browser suite (a spacer; a spacer with the photograph 
 
 Not checked: any real site. Not done: the right-click menu item, which Chrome hands the top picture; a top picture that is opaque (then the one behind cannot be seen either, and there is nothing to say which is wanted).
 
+Found on the way, by a check failing on the build machine and not on this one: **a message already on show was shown again in another tab when its own tab was closed.** A page that goes away hands its outcome message back so that a reload does not lose it, and a message whose tab has gone is offered to the tab in front, which is right for a video that finishes after its tab was closed (S19) and wrong for one that had been read. The next check's page received the last check's "Saved", took it for its own and reloaded early. A handed-back message now follows its own tab only. S20 checks it, and failed before the change.
+
 ## Defects, ranked for Phase 1
 
 ### Broken outright

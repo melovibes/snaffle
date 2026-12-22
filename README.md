@@ -310,7 +310,7 @@ pwsh -File tools/make-icons.ps1
 npm install
 npm run lint          # ESLint over every file
 npm test              # 210 offline checks, a second or two
-npm run test:browser  # 112 checks in headless Chromium, about twelve minutes; needs ffprobe on the PATH
+npm run test:browser  # 113 checks in headless Chromium, about twelve minutes; needs ffprobe on the PATH
 npm run test:native   # 16 checks that need an unmodified Chromium: saved files' names, types and folders, and tabs that are really hidden; about two minutes
 npm run package       # build snaffle-<version>.zip, the files that ship and nothing else
 npm run shots         # retake the screenshots in docs/img

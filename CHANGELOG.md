@@ -7,6 +7,7 @@
 - The top picture's pixels are looked at only at the moment of a save. Moving the pointer fetches nothing. A JPEG is never looked at: it cannot be see-through.
 - Saving a whole post leaves out a spacer stretched over its pictures.
 - Not covered: the right-click "Save with Snaffle" item, which is handed the top picture by Chrome and still saves that.
+- Fixed: closing a tab while its "Saved" message for a video was still up showed that message a second time in the tab that came to the front. It is still shown again after a reload, and a video that finishes after its tab was closed is still reported in the tab in front.
 
 ## 1.7.0
 

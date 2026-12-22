@@ -29,8 +29,10 @@ async function buildFilename(tok, cfg, index) {
 // once, so it has to arrive: if the tab cannot hear it just now (it is
 // reloading, or on its way to another page) it is offered again until the
 // page is back, and if the tab has gone it is shown in the tab the user is
-// looking at instead.
-function toastTab(tabId, text, kind, opts) {
+// looking at instead. `ownTabOnly` is for a message that has been on show
+// already: it follows its tab through a reload, and if the tab was closed
+// it has been seen and is let go.
+function toastTab(tabId, text, kind, opts, ownTabOnly) {
   if (tabId == null || tabId < 0) return;
   const msg = { type: 'toast', text, kind, opts };
   const send = (id) => new Promise((res) => {
@@ -45,6 +47,7 @@ function toastTab(tabId, text, kind, opts) {
       if (!tab) break;
       if (await send(tabId)) return;
     }
+    if (ownTabOnly) return;
     const [front] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
     if (front && front.id != null && front.id !== tabId) await send(front.id);
   }).catch(() => {});
@@ -901,10 +904,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     case 'toastsLost':
       // A page that was showing the outcome of a job is going away (it is
       // being reloaded, or the tab is moving on). The message goes to
-      // whatever the tab shows next.
+      // whatever the tab shows next. If the tab was closed there is no next,
+      // and the message, which was on show when it went, is not passed on
+      // to some other tab.
       if (sender.tab && sender.frameId === 0) {
         for (const t of (msg.toasts || []).slice(0, 6)) {
-          toastTab(sender.tab.id, String(t.text || ''), t.kind, Object.assign({}, t.opts, { sticky: false, linger: true }));
+          toastTab(sender.tab.id, String(t.text || ''), t.kind, Object.assign({}, t.opts, { sticky: false, linger: true }), true);
         }
       }
       sendResponse({ ok: true });

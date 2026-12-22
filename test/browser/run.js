@@ -673,6 +673,27 @@ const base = (u) => {
       return { ok: !!video && /^Saved Snaffle\/127\.0\.0\.1\//.test(said), observed: 'video ' + (video ? 'saved' : 'never arrived') + '; the other tab shows "' + (said || '(nothing)') + '"' };
     });
 
+    // The other side of S19. A message that was already on show when its tab
+    // was closed has been seen; it must not turn up again in the next tab.
+    await check('stream', 'S20', null, 'A message that was on show when its tab was closed is not shown again in the tab that comes to the front', async () => {
+      const other = await h.newPage(A.origin + '/article.html');
+      const pg = await openStream(A.origin + '/real/multi/master.m3u8');
+      await clearToast(pg);
+      await h.hover(pg, '#v');
+      await pg.keyboard.press('Alt+KeyS');
+      const end = Date.now() + 40000;
+      let first = '';
+      while (Date.now() < end && !/^Saved /.test(first)) { const t = await h.toast(pg); first = t ? t.text : ''; await sleep(150); }
+      await pg.close();
+      await other.bringToFront();
+      // Longer than a message takes to be offered to another tab.
+      let stray = '';
+      const until = Date.now() + 4000;
+      while (Date.now() < until && !stray) { const t = await h.toast(other); stray = t ? t.text : ''; await sleep(200); }
+      await other.close();
+      return { ok: /^Saved /.test(first) && stray === '', observed: 'shown in its own tab: "' + first + '"; in the other tab after that one was closed: ' + (stray ? '"' + stray + '"' : 'nothing') };
+    });
+
     A.slow(0);
   }
 
