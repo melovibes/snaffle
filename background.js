@@ -881,6 +881,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       if (tabId == null) { sendResponse({ ok: false }); return false; }
       injectCore(tabId).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
       return true;
+    case 'look':
+      // How see-through a picture is, for one lying over another. Asked at
+      // the moment of a save, never while the pointer merely moves.
+      if (!/^(https?|data):/i.test(msg.url || '')) { sendResponse({ ok: false }); return false; }
+      toOffscreen({ type: 'os:look', url: msg.url }).then((r) => { closeOffscreenIfIdle(); sendResponse(r || { ok: false }); });
+      return true;
     case 'keepState':
     case 'keepSet':
       // Only the extension's own pages may read or change the list.

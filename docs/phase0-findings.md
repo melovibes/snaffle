@@ -209,6 +209,26 @@ Checked where a tab is really hidden (the native harness; the automation library
 
 Not checked: any real site. A minimised or covered window on a real desktop (the harness hides a tab by opening another, which is the same signal to the page, but it is not the same thing). The pointer-leave event, which the harness has no way to produce.
 
+## A picture laid over the one wanted (v1.8.0)
+
+Asked for as three things: tell that a picture has been put in front of another to block saving it, get past it, and save the one behind.
+
+What was there already: an empty layer on top was skipped, a photograph the pointer cannot touch was found by position, and a cover over a video was that video. What was wrong: the first picture found under the pointer was the answer, so a picture on top that was itself the block was what got saved.
+
+How it is decided, and why each part is there:
+
+- **There must be something behind.** A picture is only ever "in the way" of another picture or a video lying behind at least half of it and at least 48 pixels each way. Without that, nothing changes from before.
+- **Tiny in the file** (64 pixels or fewer) settles it at once and costs nothing: the browser already knows the size.
+- **Otherwise only the pixels can say**, and a page may not read the pixels of a picture from another site. So the page reads them when it may, and when it may not the worker page fetches the picture and reports how opaque it is on a 48 by 48 grid. That measure is all that comes back.
+- **Only at a save.** The settings say nothing is read until a trigger is used, and that stays true: the outline uses what is already known and fetches nothing (H10).
+- **A JPEG is never looked at.** It has no see-through pixels, and most photographs are JPEGs, so the common case costs nothing (H09).
+- **A background behind is weaker evidence than a picture behind.** A logo on a card has the card's texture behind it. With only a background behind, a top picture is passed over if it is tiny or all but blank, and not for being see-through at the pointer (H08).
+- **A pointer in the bars beside a letterboxed picture decides nothing.** A sharp picture shown whole over a blurred, cropped copy of itself is common, and the sharp one is what is wanted.
+
+Checks: H01 to H10 in the browser suite (a spacer; a spacer with the photograph as its own background; a blank sheet and a watermark from another origin; a frame; a spacer over an untouchable photograph; and the three that must not change), W03 extended with a spacer over a whole post, and offline checks of the verdict on made-up grids.
+
+Not checked: any real site. Not done: the right-click menu item, which Chrome hands the top picture; a top picture that is opaque (then the one behind cannot be seen either, and there is nothing to say which is wanted).
+
 ## Defects, ranked for Phase 1
 
 ### Broken outright

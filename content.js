@@ -306,7 +306,7 @@
     if (!cands.length) return null;
     cands.sort((a, b) => b.score - a.score);
     const up = upgrade(cands[0].u);
-    return { url: up, alts: fallbacks([cands[0].u, current], up), kind: 'image', el: img, alt: img.alt || '', width: cands[0].w };
+    return { url: up, alts: fallbacks([cands[0].u, current], up), kind: 'image', el: img, alt: img.alt || '', width: cands[0].w, shown: current };
   }
 
   // Every rewrite is a guess about a server we do not control, so each hit
@@ -344,7 +344,7 @@
     const u = abs(m[2], el);
     if (!u) return null;
     const up = upgrade(u);
-    return { url: up, alts: fallbacks([u], up), kind: 'image', el };
+    return { url: up, alts: fallbacks([u], up), kind: 'image', el, shown: u, bg: true };
   }
 
   // Encoding a canvas or serialising an SVG is expensive, so a hit on one only
@@ -398,29 +398,161 @@
     return '';
   }
 
-  // `stack` is what is painted under the pointer, topmost first. The first
-  // element that is media, or has a background image, is what the user sees.
-  function resolve(stack) {
-    let hit = null;
+  /* ------------------------------------------------ pictures in the way */
 
-    for (const el of stack) {
-      hit = mediaFrom(el);
-      if (hit) break;
-      const bg = fromBackground(el);
-      if (bg) {
-        // Media inside this element paints over its background, even if
-        // pointer-events:none kept that media out of the hit-test stack.
-        const inner = mediaAround(el, cursor.x, cursor.y);
-        hit = (inner && mediaFrom(inner)) || bg;
-        break;
+  // Everything under the pointer that could be saved, topmost first, worked
+  // out only as far as it is asked for. `stack` is what is painted there.
+  // After the stack comes media the pointer is over but cannot touch.
+  function layering(stack, x, y) {
+    const out = [], seen = new Set();
+    let next = 0, loose = false;
+    const add = (hit) => {
+      const key = hit && (hit.shown || hit.url || hit.el);
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      out.push(hit);
+    };
+    const more = () => {
+      if (next < stack.length) {
+        const el = stack[next++];
+        const m = mediaFrom(el);
+        const bg = fromBackground(el);
+        // A picture's own background lies behind it.
+        if (m) { add(m); add(bg); return true; }
+        if (bg) {
+          // Media inside this element paints over its background, even if
+          // pointer-events:none kept that media out of the hit-test stack.
+          const inner = mediaAround(el, x, y);
+          add(inner && mediaFrom(inner));
+          add(bg);
+        }
+        return true;
       }
+      if (loose) return false;
+      loose = true;
+      for (const el of mediaAllAround(document, x, y)) add(mediaFrom(el));
+      return true;
+    };
+    return { x, y, at(i) { while (out.length <= i && more()) { /* fill */ } return out[i] || null; } };
+  }
+
+  // Only a picture shown by an <img> or as a background can be a sheet laid
+  // over another. A video's still, a canvas and a drawing are what they are.
+  const couldHide = (hit) => hit.kind === 'image' && !hit.make && !!hit.shown &&
+    (hit.bg || (hit.el && hit.el.tagName === 'IMG'));
+
+  // A few pixels stretched over something: nobody means to save that.
+  const stretched = (hit) =>
+    (!hit.bg && hit.el.complete && hit.el.naturalWidth > 0 && hit.el.naturalWidth * hit.el.naturalHeight <= 64) ||
+    (/^data:/i.test(hit.shown) && hit.shown.length < 400);
+
+  // A JPEG has no see-through pixels, so there is nothing to find out.
+  const solid = (hit) => /^data:image\/jpe?g/i.test(hit.shown) || /\.jpe?g(?:$|[?#])/i.test(hit.shown);
+
+  // Does `top` lie over `under`? Over most of it, and `under` big enough to
+  // be a picture somebody wants.
+  function covers(top, under) {
+    const a = boxFor(top.el), b = boxFor(under.el);
+    if (!a || !b || b.width < 48 || b.height < 48) return false;
+    if (under.el === top.el) return true;
+    const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+    const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+    return w > 0 && h > 0 && w * h >= 0.5 * b.width * b.height;
+  }
+
+  // Where in an <img>'s picture a point of the window falls, 0 to 1 each way.
+  function pointIn(img, look, x, y) {
+    const r = img.getBoundingClientRect();
+    let fit = 'fill';
+    try { fit = getComputedStyle(img).objectFit || 'fill'; } catch (_) {}
+    let w = r.width, h = r.height;
+    if (fit !== 'fill' && look.w && look.h) {
+      let s = fit === 'cover' ? Math.max(r.width / look.w, r.height / look.h) : Math.min(r.width / look.w, r.height / look.h);
+      if (fit === 'none') s = 1;
+      if (fit === 'scale-down') s = Math.min(1, s);
+      w = look.w * s; h = look.h * s;
     }
-    if (!hit) {
-      for (const loose of mediaAllAround(document, cursor.x, cursor.y)) {
-        hit = mediaFrom(loose);
-        if (hit) break;
+    return { u: (x - (r.left + (r.width - w) / 2)) / w, v: (y - (r.top + (r.height - h) / 2)) / h };
+  }
+
+  // What has been found out about pictures' pixels: address shown -> the
+  // grid S.alphaGrid made of it, or { ok: false } when it could not be had.
+  const looks = new Map();
+
+  // Find out, for a picture nothing else has settled. Its pixels are read
+  // here when the page is allowed to read them, and otherwise by the worker
+  // page, which fetches the picture itself. Only ever at the moment of a
+  // save: moving the pointer fetches nothing.
+  async function lookAt(hit) {
+    let look = null;
+    if (!hit.bg && hit.el.complete && hit.el.naturalWidth > 0) {
+      try {
+        look = S.alphaGrid(hit.el, hit.el.naturalWidth, hit.el.naturalHeight,
+          (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }));
+      } catch (_) {}
+    }
+    if (!look && /^(https?|data):/i.test(hit.shown)) look = await ask({ type: 'look', url: hit.shown });
+    if (looks.size >= 60) looks.delete(looks.keys().next().value);
+    looks.set(hit.shown, look && look.ok ? look : { ok: false });
+  }
+
+  // Starting at layer `from`, step down past every picture that is only in
+  // the way of the one behind it. `open` says the walk stopped at a picture
+  // whose pixels have not been looked at yet.
+  function sift(L, stack, from) {
+    let i = from, behind = false;
+    for (;;) {
+      const top = L.at(i);
+      if (!top || !couldHide(top)) break;
+      const tiny = stretched(top);
+      if (!tiny && solid(top)) break;
+      // A player's cover over its video is dealt with on its own, below.
+      if (!top.bg && videoBehind(top.el, stack)) break;
+      let j = -1;
+      for (let k = i + 1; j < 0 && L.at(k); k++) if (covers(top, L.at(k))) j = k;
+      if (j < 0) break;
+      if (!tiny) {
+        const look = looks.get(top.shown);
+        if (!look) return { i, behind, open: true };
+        const under = L.at(j);
+        if (!S.shieldSign(look, top.bg ? null : pointIn(top.el, look, L.x, L.y), !!under.bg)) break;
       }
+      i = j;
+      behind = true;
     }
+    return { i, behind, open: false };
+  }
+
+  // What the pointer is on, as far as can be told without fetching anything.
+  // Used for the outline, and wherever only the element matters.
+  function resolve(stack) {
+    const L = layering(stack, cursor.x, cursor.y);
+    const s = sift(L, stack, 0);
+    return finish(L.at(s.i), stack, s.behind);
+  }
+
+  // The same, for a save: a picture that may only be in the way is looked at
+  // first, so that what is saved is the one behind it.
+  async function resolveSure(stack) {
+    const L = layering(stack, cursor.x, cursor.y);
+    let s = sift(L, stack, 0);
+    let behind = s.behind;
+    for (let n = 0; s.open && n < 4; n++) {
+      await lookAt(L.at(s.i));
+      s = sift(L, stack, s.i);
+      behind = behind || s.behind;
+    }
+    return finish(L.at(s.i), stack, behind);
+  }
+
+  // `hit` is the layer chosen. What remains: a cover is its video, and a
+  // thumbnail in a link to the real file is that file.
+  function finish(hit, stack, behind) {
+    const out = finishHit(hit, stack);
+    return out && behind ? Object.assign({}, out, { behind: true }) : out;
+  }
+
+  function finishHit(hit, stack) {
     if (hit && hit.kind === 'image' && !hit.make) {
       const v = videoBehind(hit.el, stack);
       const under = v && fromVideo(v);
@@ -1003,7 +1135,7 @@
   }
 
   async function runGrab() {
-    const hit = resolve(elementStack());
+    const hit = await resolveSure(elementStack());
     if (!hit) { toast('No image or video under the cursor', 'warn'); return; }
     await saveHit(hit, null);
   }
@@ -1045,6 +1177,8 @@
     if (!part) flash(hit.el);
     const prefix = hit.posterFallbackUsed ? 'Streamed video - saved poster: ' : 'Saved ';
     const note = coverOnly ? 'only the still picture of the video was saved' : '';
+    // Said when what was saved is not the thing on top, so it is no surprise.
+    const tail = hit.behind ? ' (from behind an overlay)' : '';
 
     // Bytes that exist only in this page: an encoded canvas, an inline SVG, an
     // image the page built in memory.
@@ -1054,7 +1188,7 @@
       const blob = /^data:/i.test(hit.url) ? dataUrlToBlob(hit.url) : await (await fetch(hit.url)).blob();
       if (!blob) { say('That image could not be read.', 'err'); return { ok: false, error: 'the image could not be read' }; }
       const saved = await saveBlob(blob, (named && named.path) || tok.name + '.' + tok.ext);
-      if (!part) announce(prefix, saved);
+      if (!part) announce(prefix, saved, tail);
       return Object.assign(done(saved), { note });
     }
 
@@ -1067,7 +1201,7 @@
     const res = await ask({ type: 'grab', candidates, pageUrl: location.href });
     clearTimeout(slow);
     if (res && res.ok) {
-      say(prefix + res.filename, 'ok', { id: tid, actions: showAction(res.id) });
+      say(prefix + res.filename + tail, 'ok', { id: tid, actions: showAction(res.id) });
       return { ok: true, name: res.filename, id: res.id, note };
     }
     if (res && res.cancelled) { say('Cancelled.', 'warn', { id: tid }); return { cancelled: true }; }
@@ -1075,7 +1209,7 @@
     const last = candidates[candidates.length - 1];
     const fb = await fallback(last.url, (res && res.filename) || last.tokens.name + '.' + last.tokens.ext);
     if (fb.ok) {
-      if (!part) announce(prefix, fb.saved, '', 'ok', tid);
+      if (!part) announce(prefix, fb.saved, tail, 'ok', tid);
       return Object.assign(done(fb.saved), { note });
     }
     const why = fb.reason || (res && res.error) || 'the site blocked it';
@@ -1302,6 +1436,8 @@
       if (scope.matches(POST) && m.closest(POST) !== scope) continue;
       const r = m.getBoundingClientRect();
       if (r.width < 100 || r.height < 100) continue;
+      // A few pixels stretched to that size is a spacer, not a picture.
+      if (m.tagName === 'IMG' && m.complete && m.naturalWidth > 0 && m.naturalWidth * m.naturalHeight <= 64) continue;
       // A cover picture lying over a video is that video, listed once.
       if (m.tagName === 'IMG' && videos.some((v) => {
         const q = v.getBoundingClientRect();
@@ -1314,7 +1450,7 @@
   }
 
   async function runPost() {
-    const hit = resolve(elementStack());
+    const hit = await resolveSure(elementStack());
     if (!hit) { toast('No post under the cursor', 'warn'); return; }
     const b = { id: 'post-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8), total: 0, at: 0, items: [], jobs: new Map(), sweeping: true, stop: false };
     batches.set(b.id, b);

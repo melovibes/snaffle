@@ -12,6 +12,34 @@ const { PNG } = require('pngjs');
 const FIXTURES = path.join(__dirname, 'fixtures');
 const MEDIA = path.join(__dirname, 'media');
 
+// Pictures put over other pictures to be in the way of them. All of one
+// colour (black); what differs is where they can be seen through.
+//   blank  see-through everywhere
+//   mark   see-through but for thin slanting stripes at less than half strength
+//   frame  an opaque border a seventh of the way in, see-through inside it
+//   logo   an opaque block in the middle, see-through around it
+function clearPng(w, h, kind) {
+  const key = 'clear/' + w + 'x' + h + '/' + kind;
+  if (pngCache.has(key)) return pngCache.get(key);
+  const png = new PNG({ width: w, height: h });
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const u = x / w, v = y / h;
+      let a = 0;
+      if (kind === 'mark') a = (x + y) % 40 < 4 ? 110 : 0;
+      else if (kind === 'frame') a = (u < 1 / 7 || u > 6 / 7 || v < 1 / 7 || v > 6 / 7) ? 255 : 0;
+      else if (kind === 'logo') a = (u > 0.2 && u < 0.8 && v > 0.2 && v < 0.8) ? 255 : 0;
+      png.data[(y * w + x) * 4 + 3] = a;
+    }
+  }
+  const buf = PNG.sync.write(png);
+  pngCache.set(key, buf);
+  return buf;
+}
+
+// The classic spacer: one see-through pixel, as a GIF.
+const DOT_GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
+
 const pngCache = new Map();
 function solidPng(w, h, hex) {
   const key = w + 'x' + h + '/' + hex;
@@ -146,6 +174,18 @@ function start(port, peerPort, secure) {
     // /img/<w>x<h>/<hex>/<name>.png - a solid PNG whose size identifies it.
     if ((m = /^\/img\/(\d+)x(\d+)\/([0-9a-f]{6})\/[^/]+\.png$/i.exec(p))) {
       return send(200, 'image/png', solidPng(+m[1], +m[2], m[3]));
+    }
+    // The same picture under a name and a type that say JPEG, which is what
+    // most photographs are called.
+    if ((m = /^\/img\/(\d+)x(\d+)\/([0-9a-f]{6})\/[^/]+\.jpg$/i.exec(p))) {
+      return send(200, 'image/jpeg', solidPng(+m[1], +m[2], m[3]));
+    }
+    // /clear/dot.gif and /clear/<w>x<h>/<kind>/<name>.png - pictures made to
+    // lie over other pictures (see clearPng).
+    if (p === '/clear/dot.gif') return send(200, 'image/gif', DOT_GIF);
+    if ((m = /^\/clear\/(\d+)x(\d+)\/(blank|mark|frame|logo)\/[^/]+\.png$/i.exec(p))) {
+      if (+m[1] > 2400 || +m[2] > 2400) return send(400, 'text/plain', 'too large');
+      return send(200, 'image/png', clearPng(+m[1], +m[2], m[3]));
     }
     // /art/<w>x<h>/<n>/<name>.png - a generated landscape, for the demo page.
     if ((m = /^\/art\/(\d+)x(\d+)\/(\d+)\/[^/]+\.png$/i.exec(p))) {

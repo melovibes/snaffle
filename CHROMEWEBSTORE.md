@@ -183,6 +183,7 @@ It has `manifest.json` at the top level and holds only what Chrome runs plus the
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
+| 1.8.0 | 2026-12-22 | A picture laid over a photograph to be in the way of saving it (a spacer, a blank sheet, a watermark, a frame) is passed over, and the photograph behind it saved. A reviewer may read this as getting round a site's protection; it reads nothing the page has not already shown the user. | Draft |
 | 1.7.0 | 2026-12-22 | Adds "Keep a site active": a site the user lists is not told when they switch tab or window. Off until a site is listed. **Not yet in the listing text above; see Single purpose below.** | Draft |
 | 1.6.0 | 2026-11-17 | Stalled video downloads resume by themselves; the outcome message always arrives; the right video is chosen in a post of several; files are named for what their bytes are; one key saves a whole post. | Draft |
 | 1.5.1 | 2026-11-17 | Rebuilt videos, screenshots and in-page pictures are saved under their names in the chosen folder (they had been landing loose in Downloads under random names). | Draft |

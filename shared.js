@@ -312,6 +312,53 @@ var SnaffleShared = (typeof SnaffleShared !== 'undefined' && SnaffleShared) || (
     return nameForMime(filename, real);
   }
 
+  /* --------------------------------------------- pictures in the way */
+
+  // How see-through a picture is: its opacity on a small grid, 0 to 255 a
+  // cell. `source` is anything a canvas can draw, `canvas(w, h)` makes one.
+  // Throws if the pixels may not be read (a picture from another site, drawn
+  // by a page); the caller goes elsewhere for it then.
+  const LOOK_SIDE = 48;
+  function alphaGrid(source, w, h, canvas) {
+    if (!(w > 0 && h > 0)) return { ok: false };
+    const cols = Math.max(1, Math.min(LOOK_SIDE, Math.round(w)));
+    const rows = Math.max(1, Math.min(LOOK_SIDE, Math.round(h)));
+    const g = canvas(cols, rows).getContext('2d', { willReadFrequently: true });
+    g.drawImage(source, 0, 0, cols, rows);
+    const px = g.getImageData(0, 0, cols, rows).data;
+    const alpha = [];
+    for (let i = 3; i < px.length; i += 4) alpha.push(px[i]);
+    return { ok: true, w: Math.round(w), h: Math.round(h), cols, rows, alpha };
+  }
+
+  // Is a picture lying over another one only in the way of it? '' if it is a
+  // picture in its own right, otherwise why not:
+  //   'tiny'        a few pixels stretched over the real one (a spacer)
+  //   'clear'       nearly all of it is see-through (a blank sheet, a watermark)
+  //   'clear-here'  see-through where the pointer is (a frame, a badge)
+  // `at` is where the pointer is in it, { u, v } from 0 to 1, or null.
+  // `strict` is for when what lies behind is only an element's background,
+  // which a logo on a card has behind it too: then it takes more to decide.
+  function shieldSign(look, at, strict) {
+    if (!look || !look.ok || !look.alpha || !look.alpha.length) return '';
+    if (look.w * look.h <= 64) return 'tiny';
+    let sum = 0;
+    for (const a of look.alpha) sum += a;
+    if (sum / (look.alpha.length * 255) < (strict ? 0.08 : 0.2)) return 'clear';
+    if (strict || !at || !(at.u >= 0 && at.u <= 1 && at.v >= 0 && at.v <= 1)) return '';
+    const cx = Math.min(look.cols - 1, Math.floor(at.u * look.cols));
+    const cy = Math.min(look.rows - 1, Math.floor(at.v * look.rows));
+    let near = 0, n = 0;
+    for (let y = cy - 1; y <= cy + 1; y++) {
+      for (let x = cx - 1; x <= cx + 1; x++) {
+        if (x < 0 || y < 0 || x >= look.cols || y >= look.rows) continue;
+        near += look.alpha[y * look.cols + x];
+        n++;
+      }
+    }
+    return near / (n * 255) < 0.1 ? 'clear-here' : '';
+  }
+
   /* ------------------------------------------------- sites kept active */
 
   // A site as somebody would write it - an address, or just its name - as
@@ -394,7 +441,8 @@ var SnaffleShared = (typeof SnaffleShared !== 'undefined' && SnaffleShared) || (
     BUTTONS, keyLabel, mouseLabel, keyWarning, mouseWarning,
     sanitizeSegment, applyTemplate, buildPath,
     MIME_EXT, cleanMime, notMedia, nameForMime, sniffType, nameForBytes, nameForKind, sizeText, landedName,
-    cleanHost, keepList, hostKept, keepPatterns
+    cleanHost, keepList, hostKept, keepPatterns,
+    alphaGrid, shieldSign
   };
 })();
 

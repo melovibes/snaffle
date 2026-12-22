@@ -311,6 +311,73 @@ const base = (u) => {
     });
     await scroll.close();
     await page.close();
+
+    /* ---- a picture laid over another to be in the way of it ---- */
+
+    const shield = await h.newPage(A.origin + '/pages/shield.html');
+    await shield.waitForFunction(() => /ready/.test(document.title), null, { timeout: 10000 });
+    await sleep(500);
+    const BEHIND = / \(from behind an overlay\)$/;
+    // Requests the other origin had for one file while something was done.
+    const askedB = async (file, fn) => {
+      const m = B.mark();
+      const out = await fn();
+      return { out, n: B.since(m).filter((q) => q.path.endsWith('/' + file)).length };
+    };
+    const behind = (id, sel, want, expect) => check('grab', id, null, expect, async () => {
+      const r = await grab(shield, sel);
+      return { ok: gotFile(r, want) && filed(r) && BEHIND.test(r.toast), observed: describe(r) };
+    });
+
+    await behind('H01', '#spacer', 'sunset.png', 'A see-through pixel stretched over a photograph is passed over, and the photograph saved, with the message saying so');
+    await behind('H02', '#own', 'meadow.png', 'A spacer whose own background is the photograph: the photograph is saved');
+    await behind('H06', '#untouchable', 'dunes.png', 'A spacer over a photograph the pointer cannot touch: the photograph is saved');
+    await behind('H05', '#frame', 'lake.png', 'A frame that is see-through where the pointer is: the photograph inside it is saved');
+
+    await check('grab', 'H10', null, 'Moving the pointer over a picture that may be in the way fetches nothing; only a save looks at it', async () => {
+      await h.setCfg({ outline: true });
+      const seen = await askedB('watermark.png', async () => {
+        const box = await shield.locator('#mark').boundingBox();
+        await shield.mouse.move(box.x + 20, box.y + 20);
+        await shield.mouse.move(box.x + 100, box.y + 75);
+        await sleep(700);
+        return shield.evaluate(() => {
+          const b = document.getElementById('__snaffle_ui').shadowRoot.querySelector('.box');
+          return b && b.classList.contains('on');
+        });
+      });
+      await h.setCfg({ outline: false });
+      return { ok: seen.out === true && seen.n === 0, observed: 'outline showing: ' + seen.out + '; requests for the watermark while hovering: ' + seen.n };
+    });
+
+    await check('grab', 'H04', null, 'A watermark from another site, which the page may not read: it is looked at once, by the worker page, and the photograph behind it saved', async () => {
+      const got = await askedB('watermark.png', () => grab(shield, '#mark'));
+      const r = got.out;
+      return { ok: gotFile(r, 'canyon.png') && filed(r) && BEHIND.test(r.toast) && got.n === 1, observed: describe(r) + '; requests for the watermark: ' + got.n };
+    });
+
+    await check('grab', 'H03', null, 'A blank sheet laid on as the background of a layer, from another site: the photograph behind it is saved', async () => {
+      const got = await askedB('sheet.png', () => grab(shield, '#sheet'));
+      const r = got.out;
+      return { ok: gotFile(r, 'harbour.png') && filed(r) && BEHIND.test(r.toast) && got.n === 1, observed: describe(r) + '; requests for the sheet: ' + got.n };
+    });
+
+    const kept = (id, sel, want, expect) => check('grab', id, null, expect, async () => {
+      const r = await grab(shield, sel);
+      return { ok: gotFile(r, want) && filed(r) && !BEHIND.test(r.toast), observed: describe(r) };
+    });
+    await kept('H07', '#backdrop .over', 'sharp.png', 'A sharp picture over a backdrop of the same size is itself what is saved');
+    await kept('H08', '#logo .spot', 'logo.png', 'A logo on a textured card is saved even with the pointer on one of its see-through corners');
+
+    await check('grab', 'H09', null, 'A JPEG over another picture cannot be seen through, so it is saved without being fetched an extra time to find out', async () => {
+      const got = await askedB('top.jpg', () => grab(shield, '#jpeg'));
+      const r = got.out;
+      // The fixture's file is PNG bytes under a JPEG name, so it is saved as
+      // .png, by the look at its first bytes and one fetch. A third request
+      // would be the one this check is here to rule out.
+      return { ok: /^Saved Snaffle\/127\.0\.0\.1\/top\.png$/.test(r.toast || '') && got.n === 2, observed: describe(r) + '; requests for it: ' + got.n + ' (the first-bytes probe and the save)' };
+    });
+    await shield.close();
   }
 
   /* ============================================================== stream */

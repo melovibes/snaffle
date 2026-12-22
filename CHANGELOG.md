@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.8.0
+
+- **A picture laid over the one you want is passed over.** Sites put a see-through pixel, a blank sheet, a watermark or a frame over a photograph so that saving it saves the wrong thing. Snaffle now saves the photograph behind, and the message says so: `Saved ... (from behind an overlay)`.
+- A picture on top is passed over only when another picture or a video lies behind most of it, and the top one is a few pixels stretched out, nearly all see-through, or see-through where the pointer is. A sharp picture over a blurred backdrop, a logo on a textured card and a cover over a video are saved as they were.
+- The top picture's pixels are looked at only at the moment of a save. Moving the pointer fetches nothing. A JPEG is never looked at: it cannot be see-through.
+- Saving a whole post leaves out a spacer stretched over its pictures.
+- Not covered: the right-click "Save with Snaffle" item, which is handed the top picture by Chrome and still saves that.
+
 ## 1.7.0
 
 - **Keep a site active.** A site you put on the list is never told that you switched tab, covered or minimised the window, clicked into another program or moved the pointer off the page: it reads as visible and focused whenever it asks, and the events that say otherwise are stopped before it hears them. Video that pauses itself when you look away keeps playing. A switch in the toolbar popup adds the site you are on; the list itself is on the options page. Nothing is kept active until it is listed.

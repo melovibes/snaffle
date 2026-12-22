@@ -1,0 +1,84 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Shield fixture</title>
+<style>
+  body { margin: 0; font: 12px sans-serif; }
+  .cell { position: absolute; width: 200px; height: 150px; overflow: hidden; }
+  .cell img { display: block; width: 200px; height: 150px; border: 0; }
+  .cell .over { position: absolute; left: 0; top: 0; width: 200px; height: 150px; }
+  .cell .spot { position: absolute; left: 2px; top: 2px; width: 10px; height: 10px; }
+</style></head>
+<body>
+<!-- Pictures with something laid over them to be in the way of saving them,
+     the ways sites do it, and beside them pictures that have something behind
+     them and are still the thing to save. Each photograph is 800x600 of one
+     colour, so what was saved can be told by its name.
+
+     In the way (the photograph behind is what should be saved):
+       #spacer       one see-through pixel, stretched over the photograph
+       #own          the same pixel as the <img> itself, the photograph as
+                     that element's own background
+       #sheet        a blank see-through sheet, as the background of a layer
+                     on top; served from the other origin, so the page cannot
+                     read its pixels
+       #mark         a watermark: see-through but for faint stripes; also
+                     from the other origin
+       #frame        an opaque border, see-through in the middle, where the
+                     pointer is
+       #untouchable  a spacer over a photograph the pointer cannot touch
+
+     Not in the way (the picture on top is what should be saved):
+       #backdrop     a sharp picture over a backdrop of the same size
+       #logo         a logo with see-through corners on a card whose
+                     background is a texture; #logo .spot is in a corner
+       #jpeg         a picture called a JPEG over another: it cannot be seen
+                     through, so nothing is fetched to find out -->
+
+<div class="cell" id="spacer" style="left:10px;top:10px">
+  <img src="/img/800x600/c0392b/sunset.png" alt="">
+  <img class="over" src="/clear/dot.gif" alt="">
+</div>
+
+<div class="cell" id="own" style="left:230px;top:10px">
+  <img src="/clear/dot.gif" alt="" style="background-image:url(/img/800x600/27ae60/meadow.png);background-size:cover">
+</div>
+
+<div class="cell" id="sheet" style="left:450px;top:10px">
+  <img src="/img/800x600/2c3e50/harbour.png" alt="">
+  <div class="over" style="background-image:url({{B}}/clear/200x150/blank/sheet.png)"></div>
+</div>
+
+<div class="cell" id="mark" style="left:670px;top:10px">
+  <img src="/img/800x600/d35400/canyon.png" alt="">
+  <img class="over" src="{{B}}/clear/800x600/mark/watermark.png" alt="">
+</div>
+
+<div class="cell" id="frame" style="left:10px;top:180px">
+  <img src="/img/800x600/16a085/lake.png" alt="">
+  <img class="over" src="/clear/800x600/frame/frame.png" alt="">
+</div>
+
+<div class="cell" id="untouchable" style="left:230px;top:180px">
+  <img src="/img/800x600/f39c12/dunes.png" alt="" style="pointer-events:none">
+  <img class="over" src="/clear/dot.gif" alt="">
+</div>
+
+<div class="cell" id="backdrop" style="left:450px;top:180px">
+  <img src="/img/800x600/888888/blurred.png" alt="">
+  <img class="over" src="/img/800x600/2980b9/sharp.png" alt="">
+</div>
+
+<div class="cell" id="logo" style="left:670px;top:180px;background-image:url(/img/200x150/dddddd/card.png)">
+  <img class="over" src="/clear/800x600/logo/logo.png" alt="">
+  <i class="spot"></i>
+</div>
+
+<div class="cell" id="jpeg" style="left:10px;top:350px">
+  <img src="/img/800x600/7f8c8d/under.png" alt="">
+  <img class="over" src="{{B}}/img/800x600/8e44ad/top.jpg" alt="">
+</div>
+
+<script>
+  Promise.all(Array.from(document.images).map((i) => i.complete ? null : new Promise((r) => { i.onload = i.onerror = r; })))
+    .then(() => { document.title = 'Shield fixture ready'; });
+</script>
+</body></html>

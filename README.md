@@ -62,6 +62,22 @@ Detection walks the element stack under the cursor — including shadow DOM and 
 - inline `<svg>` (serialized)
 - links pointing straight at a media file, so a thumbnail wrapped in a link to the full-size JPEG grabs the JPEG
 
+### A picture laid over the one you want
+
+Some sites lay a second picture over a photograph so that "Save image as" saves the wrong thing: one see-through pixel stretched to cover it, a blank sheet, a watermark, a frame. Snaffle passes over a picture like that and saves the one behind it. The message says so: `Saved ... (from behind an overlay)`.
+
+A picture on top is passed over when there is another picture or a video behind most of it, and the one on top is any of these:
+
+- **a few pixels stretched out**: at most 8 by 8 in the file, however large on the page;
+- **nearly all see-through**: a blank sheet, or a watermark of faint marks on nothing;
+- **see-through where the pointer is**: a frame around the photograph, a badge in a corner of it.
+
+A picture that is itself the photograph stays the thing that is saved: a sharp picture over a blurred copy of itself, a logo on a textured card, a cover over a video (which is still the video). A JPEG cannot be seen through at all, so it is never taken for an overlay.
+
+To judge the second and third cases Snaffle has to look at the top picture's pixels. It does that only at the moment you save, never while the pointer moves. If the page is not allowed to read that picture (it comes from another site), Snaffle fetches it once more to look; if that fails, the picture on top is saved, as before.
+
+What this cannot do anything about: a watermark that is part of the photograph's own file, a photograph cut into tiles, and a site that only ever sends a small preview.
+
 ### Full-resolution upgrades
 
 With **Try for the original resolution** on (default), Snaffle picks the largest `srcset` candidate and rewrites known thumbnail URLs:
@@ -293,8 +309,8 @@ pwsh -File tools/make-icons.ps1
 ```
 npm install
 npm run lint          # ESLint over every file
-npm test              # 195 offline checks, a second or two
-npm run test:browser  # 102 checks in headless Chromium, about twelve minutes; needs ffprobe on the PATH
+npm test              # 210 offline checks, a second or two
+npm run test:browser  # 112 checks in headless Chromium, about twelve minutes; needs ffprobe on the PATH
 npm run test:native   # 16 checks that need an unmodified Chromium: saved files' names, types and folders, and tabs that are really hidden; about two minutes
 npm run package       # build snaffle-<version>.zip, the files that ship and nothing else
 npm run shots         # retake the screenshots in docs/img
@@ -345,6 +361,10 @@ When it recognizes your trigger, Snaffle hides `pointerdown` from the page and c
 **"Snaffle was updated. Reload this page to use it here."** The copy of Snaffle in that tab lost contact with the extension and was not replaced. Reloading the page fixes it.
 
 **A site on the keep-active list still pauses or still notices.** Reload the page first: a page that was already open may have been listening before Snaffle was. If the video sits in a frame from another site, add that site. If the page slows down rather than pauses, that is Chrome holding back a tab that is not in front, which no extension can change. Some sites also check from their server, by noticing that the page has stopped asking for things; nothing in the page can hide that.
+
+**The file saved is a blank or a watermark, not the photograph.** Something lies over the photograph that Snaffle took for the picture. It is passed over only if it is tiny in the file, nearly all see-through, or see-through where the pointer is, so point at a part of the photograph the watermark does not cover and try again. The media list (`Alt + Shift + I`) shows every picture in the page, the one underneath included.
+
+**The message says "from behind an overlay" and that was not what you wanted.** The picture on top was see-through where you pointed, and there was another picture behind it. Point at a solid part of the one you want.
 
 **A saved video is marked "saved as joined segments".** The stream could not be read by the converter, so its pieces were joined as they are. It will play in VLC and browsers; a strict player may show the wrong length. `ffmpeg -i in.mp4 -c copy out.mp4` rewrites it properly.
 

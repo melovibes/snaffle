@@ -12,7 +12,10 @@
 
    Each ends in a blob URL, which the service worker downloads into the user's
    folder and then asks this document to release. Nothing here ever hands bytes
-   back to a page. */
+   back to a page.
+
+   One smaller job: saying how see-through a picture is, for when one lies
+   over another. Only that measure leaves here, not the picture. */
 
 import * as MB from './vendor/mediabunny.min.mjs';
 
@@ -88,6 +91,29 @@ async function fetchFile(msg) {
     return { ok: true, url: keep(typed), size: typed.size, mime: blob.type, real };
   } catch (e) {
     return { ok: false, error: 'the site could not be reached' };
+  }
+}
+
+/* ------------------------------------------------- how see-through is it */
+
+// Asked when one picture lies over another and only its pixels can say
+// whether it is a picture or a sheet put there to be in the way. A page may
+// not read the pixels of a picture from another site; this document may.
+// What goes back is how opaque it is on a small grid, never the picture.
+const LOOK_MAX = 40 * 1024 * 1024;
+
+async function lookAt(msg) {
+  try {
+    const r = await fetch(msg.url, { credentials: 'include', signal: AbortSignal.timeout(8000) });
+    if (!r.ok || Number(r.headers.get('content-length') || 0) > LOOK_MAX) return { ok: false };
+    const bmp = await createImageBitmap(await r.blob());
+    try {
+      return S.alphaGrid(bmp, bmp.width, bmp.height, (w, h) => new OffscreenCanvas(w, h));
+    } finally {
+      bmp.close();
+    }
+  } catch (_) {
+    return { ok: false };
   }
 }
 
@@ -664,6 +690,9 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
       return false;
     case 'os:fetch':
       fetchFile(msg).then(respond);
+      return true;
+    case 'os:look':
+      lookAt(msg).then(respond);
       return true;
     case 'os:revoke':
       URL.revokeObjectURL(msg.url);

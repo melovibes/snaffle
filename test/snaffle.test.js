@@ -366,6 +366,48 @@ eq('a partly-set binding is completed from the defaults', S.effective({ mouse: {
   { enabled: true, button: 2, ctrl: false, alt: true, shift: false, meta: false });
 eq('unknown keys are dropped', S.toStore({ nonsense: 1 }), { v: S.CFG_VERSION });
 
+/* ---- a picture laid over another ---- */
+
+{
+  // A grid as the pixel-reader hands it back: `fn(u, v)` says how opaque.
+  const grid = (w, h, fn) => {
+    const cols = Math.min(48, w), rows = Math.min(48, h), alpha = [];
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) alpha.push(fn((x + 0.5) / cols, (y + 0.5) / rows));
+    return { ok: true, w, h, cols, rows, alpha };
+  };
+  const mid = { u: 0.5, v: 0.5 }, corner = { u: 0.03, v: 0.03 };
+  const opaque = grid(800, 600, () => 255);
+  const blank = grid(800, 600, () => 0);
+  const frame = grid(800, 600, (u, v) => (u < 1 / 7 || u > 6 / 7 || v < 1 / 7 || v > 6 / 7 ? 255 : 0));
+  const logo = grid(800, 600, (u, v) => (u > 0.2 && u < 0.8 && v > 0.2 && v < 0.8 ? 255 : 0));
+  const faint = grid(800, 600, (u) => (Math.floor(u * 48) % 10 === 0 ? 110 : 0));
+
+  eq('an opaque picture is a picture', S.shieldSign(opaque, mid, false), '');
+  eq('a few pixels stretched out are in the way, opaque or not', [S.shieldSign(grid(1, 1, () => 0), mid, false), S.shieldSign(grid(8, 8, () => 255), mid, false)], ['tiny', 'tiny']);
+  eq('nine by nine is a small picture, not a spacer', S.shieldSign(grid(9, 9, () => 255), mid, false), '');
+  eq('a blank sheet is in the way', S.shieldSign(blank, mid, false), 'clear');
+  eq('a faint watermark is in the way', S.shieldSign(faint, mid, false), 'clear');
+  eq('a frame is in the way where it is see-through, and a picture where it is not',
+    [S.shieldSign(frame, mid, false), S.shieldSign(frame, corner, false)], ['clear-here', '']);
+  eq('a logo is a picture where it is solid, and gives way at its see-through corner',
+    [S.shieldSign(logo, mid, false), S.shieldSign(logo, corner, false)], ['', 'clear-here']);
+  eq('with only a background behind it, a logo is a picture wherever the pointer is',
+    [S.shieldSign(logo, corner, true), S.shieldSign(frame, mid, true)], ['', '']);
+  eq('with only a background behind it, a blank sheet and a spacer are still in the way',
+    [S.shieldSign(blank, null, true), S.shieldSign(grid(1, 1, () => 0), null, true)], ['clear', 'tiny']);
+  eq('a watermark strong enough to be a picture is left alone when only a background is behind it',
+    S.shieldSign(grid(800, 600, () => 30), null, true), '');
+  eq('a pointer outside the picture decides nothing', S.shieldSign(frame, { u: 1.4, v: 0.5 }, false), '');
+  eq('a picture that could not be read decides nothing', [S.shieldSign({ ok: false }, mid, false), S.shieldSign(null, mid, false)], ['', '']);
+
+  // The reader itself, with a stand-in for the canvas.
+  const fake = (px) => (w, h) => ({ getContext: () => ({ drawImage() {}, getImageData: () => ({ data: px(w, h) }) }) });
+  const half = S.alphaGrid({}, 4, 2, fake((w, h) => { const d = new Uint8Array(w * h * 4); for (let i = 0; i < w * h; i++) d[i * 4 + 3] = i < w ? 255 : 0; return d; }));
+  eq('the reader keeps each cell\'s opacity and the picture\'s real size', [half.ok, half.w, half.h, half.cols, half.rows, half.alpha.join()], [true, 4, 2, 4, 2, '255,255,255,255,0,0,0,0']);
+  eq('a large picture is read on a small grid', (({ cols, rows }) => [cols, rows])(S.alphaGrid({}, 4000, 3000, fake((w, h) => new Uint8Array(w * h * 4)))), [48, 48]);
+  eq('a picture with no size is not read', S.alphaGrid({}, 0, 0, fake(() => new Uint8Array(0))).ok, false);
+}
+
 /* ---- sites kept active ---- */
 
 eq('an empty list of sites is a default, and is not stored', S.toStore(Object.assign(S.effective(null), { keepActive: [] })), { v: S.CFG_VERSION });
